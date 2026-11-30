@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Threat Modeler</title>
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#14202b;--mut:#587081;--line:#d5dee6;--accent:#0b6e79;--onacc:#fff;--l:#bfe3cf;--m:#f0d57e;--h:#ee9b68;--c:#dc5b6c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1319;--card:#151e27;--ink:#e5ebf1;--mut:#8fa3b3;--line:#273441;--accent:#4cc3cf;--onacc:#0c1319}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:22px 28px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.5rem;letter-spacing:-.01em}h2{margin:0 0 10px;font-size:1rem}.mut,small{color:var(--mut)}
+.grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;padding:20px 28px;max-width:1400px;margin:0 auto}
+@media(max-width:900px){.grid{grid-template-columns:1fr;padding:16px}}
+.panel,.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}.box{overflow-x:auto}
+input[type=text],select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;margin:4px 0 8px}
+label.ck{display:flex;gap:8px;align-items:center;margin:2px 0}label.ck input{margin:0}
+button{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--onacc);cursor:pointer;margin-top:6px}
+button.ghost{background:transparent;color:var(--accent)}button.x{padding:0 8px;margin:0;border-color:var(--line);color:var(--mut);background:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.it{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:.85rem}
+.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}.cd{border-radius:12px;padding:12px;color:#14202b}.cd b{display:block;font-size:1.6rem}
+.cd.t{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.low{background:var(--l)}.medium{background:var(--m)}.high{background:var(--h)}.critical{background:var(--c)}
+.mx{display:grid;grid-template-columns:28px repeat(5,1fr);gap:4px;max-width:440px}.mx div{height:44px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-weight:700;color:#14202b}
+.mx .ax{height:auto;color:var(--mut);font-weight:400;font-size:.8rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:940px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.dim{opacity:.45}.chip{display:inline-block;padding:1px 9px;border-radius:10px;font-weight:700;font-size:.8rem;color:#14202b;white-space:nowrap}
+td select{width:auto;margin:0;padding:3px 4px}td:first-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.cards{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<header><div><h1>Threat Modeler</h1><span class="mut">Describe a system, get STRIDE threats, rate the risks, export a risk register.</span></div>
+<div><button id="ex">Load example</button> <button id="clr" class="ghost">Clear all</button></div></header>
+<div class="grid">
+<aside>
+ <div class="panel"><h2>System</h2><input type="text" id="sysName" aria-label="System name" placeholder="System name">
+  <h2>Components</h2><div id="elList"></div>
+  <input type="text" id="elName" placeholder="Name, for example Web App" aria-label="Component name">
+  <select id="elType" aria-label="Component type"><option value="external">External entity (user, partner, third party)</option><option value="process" selected>Process (web app, API, service)</option><option value="store">Data store (database, bucket)</option></select>
+  <label class="ck"><input type="checkbox" id="elNet">Internet-facing</label><label class="ck"><input type="checkbox" id="elSens">Handles sensitive data</label>
+  <button id="addEl">Add component</button></div>
+ <div class="panel"><h2>Data flows</h2><div id="flList"></div>
+  <select id="flFrom" aria-label="From"></select><select id="flTo" aria-label="To"></select>
+  <input type="text" id="flLabel" placeholder="What flows, for example Card payments" aria-label="Flow label">
+  <label class="ck"><input type="checkbox" id="flEnc" checked>Encrypted (TLS)</label><label class="ck"><input type="checkbox" id="flAuth" checked>Sender is authenticated</label>
+  <label class="ck"><input type="checkbox" id="flBound">Crosses a trust boundary</label><label class="ck"><input type="checkbox" id="flSens">Carries sensitive data</label>
+  <button id="addFl">Add flow</button></div>
+</aside>
+<section>
+ <div class="cards" id="cards"></div>
+ <div class="box"><h2>System diagram</h2><div id="diagram"></div><small>Dashed lines cross a trust boundary. Red lines are unencrypted.</small></div>
+ <div class="box"><h2>Risk matrix</h2><div id="matrix"></div><small>Shows Open and Mitigating risks. Likelihood runs up the side, impact along the bottom.</small></div>
+ <div class="box"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Risk register</h2><div><button id="csv" class="ghost">Export CSV</button> <button id="md" class="ghost">Export Markdown</button> <button id="json" class="ghost">Save JSON</button></div></div>
+  <div id="table"></div></div>
+</section></div>
+<script src="engine.js"></script>
+<script>
+const TM = ThreatModel, $ = s => document.querySelector(s), KEY = "threat-modeler-v1";
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+let S = { model: { name: "My system", elements: [], flows: [] }, overrides: {}, seq: 1 };
+try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const TYPES = { external: "External entity", process: "Process", store: "Data store" }, STATUS = ["Open", "Mitigating", "Accepted", "Resolved"];
+const nm = id => (S.model.elements.find(e => e.id === id) || {}).name || "?";
+const clip = s => s.length > 16 ? s.slice(0, 15) + "..." : s;
+
+function threats() {
+  return TM.generate(S.model).map(t => {
+    const o = S.overrides[t.key] || {}, L = o.likelihood || t.likelihood, I = o.impact || t.impact;
+    return { ...t, likelihood: L, impact: I, ...TM.rate(L, I), status: o.status || "Open" };
+  });
+}
+
+function diagram(m) {
+  const n = m.elements.length;
+  if (!n) return '<p class="mut">Add components to see the diagram.</p>';
+  const W = 720, H = 300, rx = 62, ry = 20, pos = {};
+  m.elements.forEach((e, i) => { const a = 2 * Math.PI * i / n - Math.PI / 2;
+    pos[e.id] = n === 1 ? [W / 2, H / 2] : [W / 2 + (W / 2 - rx - 14) * Math.cos(a), H / 2 + (H / 2 - ry - 14) * Math.sin(a)]; });
+  const lines = m.flows.map(f => {
+    const A = pos[f.from], B = pos[f.to]; if (!A || !B) return "";
+    const dx = B[0] - A[0], dy = B[1] - A[1], s = 1 / Math.hypot(dx / rx, dy / ry);
+    const x1 = A[0] + dx * s, y1 = A[1] + dy * s, x2 = B[0] - dx * s - 0, y2 = B[1] - dy * s;
+    const col = f.encrypted ? "var(--mut)" : "var(--c)";
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2" ${f.crossesBoundary ? 'stroke-dasharray="7 5"' : ""} marker-end="url(#ah)"/>` +
+      `<text x="${(A[0] + B[0]) / 2}" y="${(A[1] + B[1]) / 2 - 6}" text-anchor="middle" font-size="11" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="4">${esc(clip(f.label || ""))}</text>`;
+  }).join("");
+  const nodes = m.elements.map(e => { const [x, y] = pos[e.id], r = e.type === "store" ? 4 : e.type === "process" ? 20 : 8;
+    return `<rect x="${x - rx}" y="${y - ry}" width="${2 * rx}" height="${2 * ry}" rx="${r}" fill="var(--bg)" stroke="var(--accent)" stroke-width="${e.type === "external" ? 1.5 : 2.5}"/>` +
+      `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">${esc(clip(e.name))}</text>`; }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Data flow diagram"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mut)"/></marker></defs>${lines}${nodes}</svg>`;
+}
+
+function render() {
+  const m = S.model, ts = threats(), act = ts.filter(t => t.status === "Open" || t.status === "Mitigating");
+  if (document.activeElement !== $("#sysName")) $("#sysName").value = m.name;
+  $("#elList").innerHTML = m.elements.map(e => `<div class="it"><span>${esc(e.name)} <small>${TYPES[e.type]}${e.internetFacing ? ", internet-facing" : ""}${e.sensitive ? ", sensitive" : ""}</small></span><button class="x" data-rel="${e.id}" aria-label="Remove ${esc(e.name)}">x</button></div>`).join("") || "<small>No components yet.</small>";
+  const opts = m.elements.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join(""), fv = $("#flFrom").value, tv = $("#flTo").value;
+  $("#flFrom").innerHTML = opts; $("#flTo").innerHTML = opts;
+  if (m.elements.some(e => e.id === fv)) $("#flFrom").value = fv;
+  if (m.elements.some(e => e.id === tv)) $("#flTo").value = tv; else if (m.elements[1]) $("#flTo").value = m.elements[1].id;
+  $("#flList").innerHTML = m.flows.map(f => `<div class="it"><span>${esc(nm(f.from))} to ${esc(nm(f.to))} <small>${esc(f.label)}${f.encrypted ? "" : ", cleartext"}${f.authenticated ? "" : ", unauthenticated"}${f.crossesBoundary ? ", crosses boundary" : ""}</small></span><button class="x" data-rfl="${f.id}" aria-label="Remove flow">x</button></div>`).join("") || "<small>No flows yet.</small>";
+  const cnt = l => act.filter(t => t.level === l).length;
+  $("#cards").innerHTML = `<div class="cd t"><b>${act.length}</b>active risks</div>` + ["Critical", "High", "Medium", "Low"].map(l => `<div class="cd ${l.toLowerCase()}"><b>${cnt(l)}</b>${l}</div>`).join("");
+  $("#diagram").innerHTML = diagram(m);
+  const mx = TM.matrix(act); let g = "";
+  for (let l = 5; l >= 1; l--) { g += `<div class="ax">${l}</div>`; for (let i = 1; i <= 5; i++) g += `<div class="${TM.rate(l, i).level.toLowerCase()}" title="Likelihood ${l}, impact ${i}">${mx[l - 1][i - 1] || ""}</div>`; }
+  g += '<div class="ax"></div>' + [1, 2, 3, 4, 5].map(i => `<div class="ax">${i}</div>`).join("");
+  $("#matrix").innerHTML = `<div class="mx">${g}</div>`;
+  const sel = (t, f) => `<select data-key="${esc(t.key)}" data-f="${f}" aria-label="${f}">${[1, 2, 3, 4, 5].map(n => `<option ${n === t[f] ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+  $("#table").innerHTML = ts.length ? `<table><tr><th>ID</th><th>Risk</th><th>STRIDE</th><th>Element</th><th>Threat</th><th>Mitigation</th><th>Likelihood</th><th>Impact</th><th>Status</th></tr>` +
+    [...ts].sort((a, b) => b.score - a.score).map(t => `<tr class="${t.status === "Open" || t.status === "Mitigating" ? "" : "dim"}"><td>${t.id}</td><td><span class="chip ${t.level.toLowerCase()}">${t.score} ${t.level}</span></td><td title="${TM.STRIDE[t.stride]}"><b>${t.stride}</b></td><td>${esc(t.element)}</td><td><b>${esc(t.title)}</b><br><small>${esc(t.description)}</small></td><td><small>${esc(t.mitigation)}</small></td><td>${sel(t, "likelihood")}</td><td>${sel(t, "impact")}</td><td><select data-key="${esc(t.key)}" data-f="status" aria-label="Status">${STATUS.map(s => `<option ${s === t.status ? "selected" : ""}>${s}</option>`).join("")}</select></td></tr>`).join("") + "</table>"
+    : '<p class="mut">No threats yet. Add components and flows, or choose Load example.</p>';
+  save();
+}
+
+$("#sysName").oninput = e => { S.model.name = e.target.value; save(); };
+$("#addEl").onclick = () => { const name = $("#elName").value.trim(); if (!name) return $("#elName").focus();
+  S.model.elements.push({ id: "e" + S.seq++, name, type: $("#elType").value, internetFacing: $("#elNet").checked, sensitive: $("#elSens").checked });
+  $("#elName").value = ""; $("#elNet").checked = $("#elSens").checked = false; render(); };
+$("#addFl").onclick = () => { const from = $("#flFrom").value, to = $("#flTo").value; if (!from || !to || from === to) return alert("Pick two different components for the flow.");
+  S.model.flows.push({ id: "f" + S.seq++, from, to, label: $("#flLabel").value.trim() || "data", encrypted: $("#flEnc").checked, authenticated: $("#flAuth").checked, crossesBoundary: $("#flBound").checked, sensitive: $("#flSens").checked });
+  $("#flLabel").value = ""; render(); };
+document.addEventListener("click", e => { const t = e.target;
+  if (t.dataset.rel) { S.model.elements = S.model.elements.filter(x => x.id !== t.dataset.rel); S.model.flows = S.model.flows.filter(f => f.from !== t.dataset.rel && f.to !== t.dataset.rel); render(); }
+  if (t.dataset.rfl) { S.model.flows = S.model.flows.filter(f => f.id !== t.dataset.rfl); render(); } });
+document.addEventListener("change", e => { const t = e.target; if (!t.dataset.key) return;
+  S.overrides[t.dataset.key] = { ...(S.overrides[t.dataset.key] || {}), [t.dataset.f]: t.dataset.f === "status" ? t.value : Number(t.value) }; render(); });
+$("#ex").onclick = () => { S = { model: JSON.parse(JSON.stringify(TM.EXAMPLE)), overrides: {}, seq: 20 }; render(); };
+$("#clr").onclick = () => { if (confirm("Remove everything and start over?")) { S = { model: { name: "My system", elements: [], flows: [] }, overrides: {}, seq: 1 }; render(); } };
+const dl = (name, text, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); };
+$("#csv").onclick = () => dl("risk-register.csv", TM.toCSV(threats()), "text/csv");
+$("#md").onclick = () => dl("risk-register.md", TM.toMarkdown(S.model, threats()), "text/markdown");
+$("#json").onclick = () => dl("threat-model.json", JSON.stringify(S, null, 2), "application/json");
+render();
+</script></body></html>
