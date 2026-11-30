@@ -28,3 +28,5 @@ The threat library is generic. It gives a strong starting point, not a finished 
 ## Ideas to extend
 
 Import saved JSON, add attack trees, map threats to OWASP Top 10 or MITRE ATT&CK, add a PDF export, and let teams add their own threats to the library.
+
+![Treat Modeler](images/screenshot.png)
